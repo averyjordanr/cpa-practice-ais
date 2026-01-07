@@ -1,0 +1,50 @@
+version: 2
+
+sources:
+  - name: cpa_ais
+    database: "{{ env_var('DBT_POSTGRES_DB', 'cpa_ais') }}"
+    schema: public
+    tables:
+      - name: entities
+        description: Companies and business entities
+      - name: chart_of_accounts
+        description: Chart of accounts with hierarchical structure
+      - name: fiscal_periods
+        description: Accounting periods (months, quarters, years)
+      - name: journal_entries
+        description: Journal entry headers
+      - name: journal_entry_lines
+        description: Journal entry detail lines (debits and credits)
+
+models:
+  - name: stg_accounts
+    description: Staged chart of accounts with financial statement classification
+    columns:
+      - name: account_id
+        description: Primary key
+        tests:
+          - unique
+          - not_null
+      - name: account_number
+        description: Account number
+        tests:
+          - not_null
+      - name: account_type
+        description: Asset, liability, equity, revenue, or expense
+        tests:
+          - accepted_values:
+              values: ['asset', 'liability', 'equity', 'revenue', 'expense']
+
+  - name: stg_journal_entries
+    description: Staged journal entry lines with account details
+    columns:
+      - name: line_id
+        description: Primary key
+        tests:
+          - unique
+          - not_null
+      - name: entry_type
+        description: Type of journal entry
+        tests:
+          - accepted_values:
+              values: ['standard', 'adjusting', 'closing', 'reversing', 'eliminating']

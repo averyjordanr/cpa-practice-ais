@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: cpa_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cpa_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cpa_password}
+      POSTGRES_DB: ${POSTGRES_DB:-cpa_ais}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cpa_user} -d ${POSTGRES_DB:-cpa_ais}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cpa_app
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cpa_user}:${POSTGRES_PASSWORD:-cpa_password}@postgres:5432/${POSTGRES_DB:-cpa_ais}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+    volumes:
+      - ./src:/app/src
+      - ./scripts:/app/scripts
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: streamlit run src/app/main.py --server.address 0.0.0.0
+
+  dbt:
+    build:
+      context: .
+      dockerfile: Dockerfile.dbt
+    container_name: cpa_dbt
+    environment:
+      DBT_POSTGRES_HOST: postgres
+      DBT_POSTGRES_USER: ${POSTGRES_USER:-cpa_user}
+      DBT_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cpa_password}
+      DBT_POSTGRES_DB: ${POSTGRES_DB:-cpa_ais}
+    volumes:
+      - ./dbt_project:/app/dbt_project
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - dbt
+
+volumes:
+  postgres_data:
